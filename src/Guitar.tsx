@@ -22,9 +22,6 @@ function pointOnString(s: number, y: number, lift = 0) {
   return a.lerp(b, (y - dims.bridgeY) / span).add(new THREE.Vector3(0, 0, lift))
 }
 
-/** Pick cursor: glowing pick over anything playable. */
-export const hot = (on: boolean) => document.body.classList.toggle('is-hot', on)
-
 // Pointer drag across strings = strum. Touching one string = select its section.
 const drag = { down: false, touched: new Set<number>(), hitZones: [] as (THREE.Mesh | null)[], pointers: new Set<number>() }
 
@@ -165,9 +162,8 @@ function GuitarString({ s, active, reducedMotion }: { s: number; active: boolean
   const enter = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
     setHover(true)
-    hot(true)
   }
-  const leave = () => { setHover(false); hot(false) }
+  const leave = () => setHover(false)
   const down = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
     if (drag.touched.has(s)) return // already plucked by the sweep
@@ -205,8 +201,8 @@ function FretDot({ s, index, title, selected, onSelectItem }: { s: number; index
       ref={mesh}
       position={position}
       onPointerDown={(e) => { e.stopPropagation(); pluck(s, fret); onSelectItem(index) }}
-      onPointerEnter={(e) => { e.stopPropagation(); setHover(true); hot(true) }}
-      onPointerLeave={() => { setHover(false); hot(false) }}
+      onPointerEnter={(e) => { e.stopPropagation(); setHover(true) }}
+      onPointerLeave={() => { setHover(false) }}
     >
       <sphereGeometry args={[0.0026, 16, 12]} />
       <meshStandardMaterial color="#ffd9a0" emissive="#ff8a3d" emissiveIntensity={selected ? 2.4 : 1.4} toneMapped={false} />
@@ -260,8 +256,8 @@ function Knob({ mesh, effect, showLabel, reducedMotion }: { mesh: THREE.Mesh; ef
       <primitive
         object={mesh}
         onPointerDown={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); toggle() }}
-        onPointerEnter={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true); hot(true) }}
-        onPointerLeave={() => { setHover(false); hot(false) }}
+        onPointerEnter={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true) }}
+        onPointerLeave={() => { setHover(false) }}
       />
       <mesh ref={ring} position={[mesh.position.x, mesh.position.y, mesh.position.z - 0.0065]}>
         <torusGeometry args={[0.0138, 0.0007, 8, 48]} />
@@ -289,8 +285,8 @@ function Toggle({ mesh, edition, showLabel, reducedMotion, onEdition }: { mesh: 
   const flip = () => onEdition(edition === 'finance' ? 'engineering' : 'finance')
   const handlers = {
     onPointerDown: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); flip() },
-    onPointerEnter: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true); hot(true) },
-    onPointerLeave: () => { setHover(false); hot(false) },
+    onPointerEnter: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true) },
+    onPointerLeave: () => { setHover(false) },
   }
   return (
     <group>

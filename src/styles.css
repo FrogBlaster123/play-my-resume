@@ -183,8 +183,7 @@ body:has(.plain) { overflow: auto; }
 
 /* ---------- pick cursor (mouse / trackpad only) ---------- */
 @media (pointer: fine) {
-  .stage, .stage button, .stage a { cursor: url(/cursors/pick.svg) 7 25, auto; }
-  body.is-hot .stage, .stage button:hover, .stage a:hover { cursor: url(/cursors/pick-hot.svg) 5 23, pointer; }
+  .stage, .stage button, .stage a { cursor: url(/cursors/guitar-pick.cur) 0 0, auto; } /* hotspot = pick tip */
 }
 
 /* ---------- finance / rock edition ---------- */
