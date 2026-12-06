@@ -87,14 +87,25 @@ function bufferFor(midi: number) {
   return b
 }
 
+// The note currently sounding on each string: a real string plays one note at a time.
+const voices: ({ src: AudioBufferSourceNode; gain: GainNode } | undefined)[] = []
+
 /** Play one note; delay in seconds. Visual listeners fire when the note sounds. */
 export function pluck(string: number, fret = 0, delay = 0, velocity = 1) {
   const c = ensureAudio()
+  const at = c.currentTime + delay
+  const prev = voices[string]
+  if (prev) { // choke the string's previous note when this one starts (short fade, no click)
+    prev.gain.gain.setTargetAtTime(0, at, 0.015)
+    prev.src.stop(at + 0.1)
+  }
   const src = c.createBufferSource()
   src.buffer = bufferFor(midiFor(string, fret))
   const g = c.createGain(); g.gain.value = 0.55 * velocity
   src.connect(g).connect(drive)
-  src.start(c.currentTime + delay)
+  src.start(at)
+  voices[string] = { src, gain: g }
+  src.onended = () => { if (voices[string]?.src === src) voices[string] = undefined }
   setTimeout(() => listeners.forEach((l) => l(string, fret)), delay * 1000)
 }
 
