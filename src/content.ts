@@ -1,4 +1,4 @@
-// Loads everything in /content at build time. Add or delete a .md file there to add or remove an item.
+// Loads everything in /content/<edition>/ at build time. Add or delete a .md file there to add or remove an item.
 import { parse as parseYaml } from 'yaml'
 import { marked } from 'marked'
 
@@ -12,15 +12,19 @@ export interface Item {
   tech: string[]
   links: Record<string, string>
   order: number
+  /** 'planned' shows an "In progress" badge: for work you haven't finished yet. */
+  status?: string
   html: string
 }
 export interface Profile {
-  name: string; tagline: string; location: string; email: string; linkedin: string; github: string
+  name: string; tagline: string; location: string; email: string; linkedin: string; github: string; pdf?: string
   education: { school: string; degree: string; graduation: string; cgpa?: string; coursework: string[] }
   html: string
 }
 export interface SkillCategory { name: string; items: string[] }
-export interface Cert { title: string; detail?: string; date?: string }
+export interface Cert { title: string; detail?: string; date?: string; planned?: boolean }
+export type EditionName = 'engineering' | 'finance'
+export interface Edition { name: EditionName; profile: Profile; skills: SkillCategory[]; certifications: Cert[]; projects: Item[]; experience: Item[] }
 
 /** Split `---\nyaml\n---\nbody` into data + rendered HTML. Throws with the file name on bad input. */
 export function parseMarkdown(file: string, raw: string): { data: Record<string, unknown>; html: string } {
@@ -44,6 +48,7 @@ export function parseItem(file: string, raw: string): Item {
     tech: Array.isArray(data.tech) ? data.tech.map(String) : [],
     links: (data.links as Record<string, string>) ?? {},
     order: data.order,
+    status: str('status'),
     html,
   }
 }
@@ -51,17 +56,33 @@ export function parseItem(file: string, raw: string): Item {
 export const loadItems = (files: Record<string, string>) =>
   Object.entries(files).map(([f, raw]) => parseItem(f, raw)).sort((a, b) => a.order - b.order)
 
-const projectFiles = import.meta.glob('/content/projects/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
-const experienceFiles = import.meta.glob('/content/experience/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
-const single = import.meta.glob(['/content/profile.md', '/content/skills.md', '/content/certifications.md'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const files = import.meta.glob('/content/*/**/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
-const profileMd = parseMarkdown('content/profile.md', single['/content/profile.md'])
-export const profile = { ...(profileMd.data as Omit<Profile, 'html'>), html: profileMd.html } as Profile
-export const skills = parseMarkdown('content/skills.md', single['/content/skills.md']).data.categories as SkillCategory[]
-export const certifications = parseMarkdown('content/certifications.md', single['/content/certifications.md']).data.items as Cert[]
-export const projects = loadItems(projectFiles)
-export const experience = loadItems(experienceFiles)
+/** Build one edition from the files under /content/<name>/. Exported for tests. */
+export function loadEdition(name: EditionName, all: Record<string, string>): Edition {
+  const root = `/content/${name}/`
+  const pick = (dir: string) => Object.fromEntries(Object.entries(all).filter(([f]) => f.startsWith(root + dir + '/')))
+  const one = (file: string) => {
+    const raw = all[root + file]
+    if (raw === undefined) throw new Error(`content/${name}/${file} is missing`)
+    return parseMarkdown(`content/${name}/${file}`, raw)
+  }
+  const p = one('profile.md')
+  const edition: Edition = {
+    name,
+    profile: { ...(p.data as Omit<Profile, 'html'>), html: p.html } as Profile,
+    skills: one('skills.md').data.categories as SkillCategory[],
+    certifications: one('certifications.md').data.items as Cert[],
+    projects: loadItems(pick('projects')),
+    experience: loadItems(pick('experience')),
+  }
+  // shortcut: 22 frets is the hard cap per string; split a section if you ever need more.
+  for (const key of ['projects', 'experience', 'skills'] as const)
+    if (edition[key].length > 22) throw new Error(`content/${name}/${key}: ${edition[key].length} items, but a guitar has only 22 frets`)
+  return edition
+}
 
-// shortcut: 22 frets is the hard cap per string; split a section if you ever need more.
-for (const [name, list] of [['projects', projects], ['experience', experience], ['skills', skills]] as const)
-  if (list.length > 22) throw new Error(`content/${name}: ${list.length} items, but a guitar has only 22 frets`)
+export const editions: Record<EditionName, Edition> = {
+  engineering: loadEdition('engineering', files),
+  finance: loadEdition('finance', files),
+}

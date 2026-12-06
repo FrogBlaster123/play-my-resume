@@ -12,11 +12,18 @@ React + Three.js (React Three Fiber). The guitar sounds are synthesised live (Ka
 | B | Leadership & certifications | — |
 | e (bottom) | Contact + resume PDF | — |
 
+## Two resumes: the pickup switch
+
+The guitar's pickup-selector switch (zoom to **Controls**) flips the whole site between two editions:
+
+- `content/engineering/`: the AI/ML and full-stack resume (the default, `/`)
+- `content/finance/`: the finance resume, with a rock sound and a red stage (`/#finance`)
+
+Each edition has the same layout: `profile.md`, `skills.md`, `certifications.md`, `projects/`, `experience/`.
+
 ## Add, edit or remove a project or internship
 
-Everything on the site comes from the `content/` folder.
-
-1. **Add:** copy a file in `content/projects/` (or `content/experience/`), rename it, and edit it:
+1. **Add:** copy a file in `content/<engineering|finance>/projects/` (or `experience/`), rename it, and edit it:
    ```md
    ---
    title: My New Project          # required
@@ -26,6 +33,7 @@ Everything on the site comes from the `content/` folder.
    tech: [Python, FastAPI]
    links: { github: "https://github.com/FrogBlaster123/my-project", demo: "https://..." }
    order: 1                        # required — 1 = first fret; renumber the others as you like
+   status: planned                 # optional — shows an "In progress" badge; delete the line when it's done
    ---
    - What you built, as bullet points. **Bold** works.
    ```
@@ -34,8 +42,16 @@ Everything on the site comes from the `content/` folder.
 3. `git add -A && git commit -m "Add my new project" && git push`. Vercel rebuilds and publishes in about a minute.
 
 If a file is missing `title` or `order`, or its `---` block is broken, the build fails with the file name, so a broken file never goes live.
-Profile, skills and certifications live in `content/profile.md`, `content/skills.md` and `content/certifications.md`.
-To update the downloadable PDF, replace `public/resume.pdf`.
+Profile, skills and certifications live in each edition's `profile.md`, `skills.md` and `certifications.md`
+(mark a certification you haven't earned yet with `planned: true`).
+The downloadable PDF is set by `pdf:` in `profile.md`. Engineering uses `public/resume.pdf`. For finance, add your PDF to `public/` and uncomment the `pdf:` line.
+
+## Controls
+
+- **Strings:** tap one to open its section, drag across them to strum, keys 1–6.
+- **Zoom:** scroll or pinch anywhere. Stop near the body, fretboard, knobs or pegs and the view snaps to it; the chips at the top do the same.
+- **Knobs:** Drive, Echo, Hall and Chorus effects, each on/off.
+- **Switch:** Engineering ⇄ Finance resume.
 
 ## Develop
 

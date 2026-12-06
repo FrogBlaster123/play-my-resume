@@ -4,7 +4,9 @@ import { Environment, Lightformer, Float, PerformanceMonitor, AdaptiveDpr, usePr
 import * as THREE from 'three'
 import { Guitar, fingerY } from './Guitar'
 import { FRET_SLOTS } from './audio'
-import { SECTIONS } from './sections'
+import type { Section } from './sections'
+import type { EditionName } from './content'
+import { STOPS, pickStop, type StopId, type View } from './stops'
 
 const SCALE = 10
 const CENTER = 0.33 // model Y of the guitar's middle
@@ -20,7 +22,13 @@ const POSES: [number[], number[]][] = [
   [[4.1, -0.9, 4.0], [4.1, 0, 0]],   // Contact: headstock
 ]
 
+
 interface Props {
+  sections: Section[]
+  edition: EditionName
+  onEdition: (e: EditionName) => void
+  view: View
+  onView: (v: View) => void
   section: number | null
   item: number | null
   stage: boolean
@@ -60,8 +68,12 @@ export default function Scene(props: Props) {
   )
 }
 
-function Rig({ section, item, reducedMotion, onSelect, onSelectItem }: Props) {
-  const { camera, size } = useThree()
+function Rig({ sections, edition, onEdition, view, onView, section, item, reducedMotion, onSelect, onSelectItem }: Props) {
+  const { camera, size, gl } = useThree()
+  const model = useRef<THREE.Group>(null)
+  const free = useRef({ target: new THREE.Vector3(), dist: 10, pointer: new THREE.Vector3() })
+  const viewRef = useRef(view)
+  viewRef.current = view
   const r3f = useThree()
   if (import.meta.env.DEV) (window as unknown as { __r3f: unknown }).__r3f = r3f // debugging handle, dev builds only
   const look = useRef(new THREE.Vector3())
@@ -71,9 +83,106 @@ function Rig({ section, item, reducedMotion, onSelect, onSelectItem }: Props) {
   const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
   const aspect = size.width / size.height
 
+  /** Camera distance that fits a stop's box on screen, whatever the guitar's on-screen angle. */
+  const stopPose = (id: StopId) => {
+    const g = model.current!
+    const st = STOPS[id]
+    const target = g.localToWorld(new THREE.Vector3(...st.at))
+    const along = g.localToWorld(new THREE.Vector3(st.at[0], st.at[1] + 0.1, st.at[2])).sub(target).normalize()
+    const [L, W] = st.half
+    const hx = Math.abs(L * along.x) + Math.abs(W * along.y), hy = Math.abs(L * along.y) + Math.abs(W * along.x)
+    const d = Math.max(hx / (tan * aspect), hy / tan) * 1.15
+    return { target, d, along }
+  }
+  const overviewDist = () => {
+    const [hw, hh] = portrait ? [3.7, 4.4] : sheet ? [5.4, 2.6] : [6.2, 1.9]
+    return Math.max(hw / (tan * aspect), hh / tan) * 1.08
+  }
+
+  // Listeners are attached once; they read the latest layout through this ref.
+  const latest = useRef({ stopPose, overviewDist })
+  latest.current = { stopPose, overviewDist }
+
+  // Wheel / trackpad / two-finger pinch: zoom toward the pointer; when it stops, snap to a nearby stop ("sticky").
+  useEffect(() => {
+    const el = gl.domElement
+    const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)
+    let settle = 0
+    const { stopPose, overviewDist } = { stopPose: (id: StopId) => latest.current.stopPose(id), overviewDist: () => latest.current.overviewDist() }
+    const zoomAt = (clientX: number, clientY: number, factor: number) => {
+      const f = free.current
+      if (viewRef.current.kind !== 'free') {
+        f.target.copy(look.current)
+        f.dist = camera.position.distanceTo(look.current)
+        onView({ kind: 'free' })
+        viewRef.current = { kind: 'free' }
+      }
+      const r = el.getBoundingClientRect()
+      ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera)
+      const hit = ray.ray.intersectPlane(plane, new THREE.Vector3())
+      const next = THREE.MathUtils.clamp(f.dist * factor, 0.9, overviewDist() * 1.1)
+      if (hit) { f.target.lerp(hit, 1 - next / f.dist); f.pointer.copy(hit) } // keep the point under the pointer roughly still
+      f.dist = next
+      clearTimeout(settle)
+      settle = window.setTimeout(snap, 220)
+    }
+    const snap = () => {
+      const f = free.current
+      if (f.dist > overviewDist() * 0.8) { onView({ kind: 'auto' }); return }
+      const best = pickStop(f.pointer, f.dist, (Object.keys(STOPS) as StopId[]).map((id) => ({ id, ...stopPose(id) })))
+      if (best) onView({ kind: 'stop', id: best }) // otherwise: stay exactly where the visitor zoomed
+    }
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+      zoomAt(e.clientX, e.clientY, Math.exp(THREE.MathUtils.clamp(dy, -120, 120) * 0.0018))
+    }
+    // two-finger pinch on touch screens
+    const touches = new Map<number, { x: number; y: number }>()
+    let pinch = 0
+    const tDown = (e: PointerEvent) => { if (e.pointerType === 'touch') touches.set(e.pointerId, { x: e.clientX, y: e.clientY }) }
+    const tMove = (e: PointerEvent) => {
+      if (!touches.has(e.pointerId)) return
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (touches.size !== 2) return
+      const [a, b] = [...touches.values()]
+      const dist = Math.hypot(a.x - b.x, a.y - b.y)
+      if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinch / dist)
+      pinch = dist
+    }
+    const tUp = (e: PointerEvent) => { touches.delete(e.pointerId); if (touches.size < 2) pinch = 0 }
+    el.addEventListener('wheel', wheel, { passive: false })
+    el.addEventListener('pointerdown', tDown)
+    window.addEventListener('pointermove', tMove)
+    window.addEventListener('pointerup', tUp)
+    window.addEventListener('pointercancel', tUp)
+    return () => {
+      clearTimeout(settle)
+      el.removeEventListener('wheel', wheel)
+      el.removeEventListener('pointerdown', tDown)
+      window.removeEventListener('pointermove', tMove)
+      window.removeEventListener('pointerup', tUp)
+      window.removeEventListener('pointercancel', tUp)
+    }
+  }, [camera, gl, onView])
+
   useFrame((state, dt) => {
     let pos: THREE.Vector3, target: THREE.Vector3
-    if (section === null || portrait) {
+    const legendShift = (d: number) => {
+      if (sheet) return 0
+      const card = section !== null ? Math.min(420, size.width * 0.38) + 20 : 0
+      return (0.5 - (190 + size.width - card) / 2 / size.width) * 2 * d * tan * aspect
+    }
+    if (view.kind === 'free') {
+      const f = free.current
+      target = f.target.clone()
+      pos = new THREE.Vector3(f.target.x, f.target.y - f.dist * 0.08, f.dist)
+    } else if (view.kind === 'stop' && model.current) {
+      const { target: t, d } = stopPose(view.id)
+      const dx = legendShift(d), dy = sheet && section !== null ? -d * tan * 0.5 : 0
+      target = t.clone().add(new THREE.Vector3(dx, dy, 0))
+      pos = new THREE.Vector3(target.x, target.y - d * 0.12, d)
+    } else if (section === null || portrait) {
       // Fit the whole guitar: horizontally on desktop, diagonally (group is rotated) on portrait.
       const [hw, hh] = portrait ? [3.7, 4.4] : sheet ? [5.4, 2.6] : [6.2, 1.9]
       const d = Math.max(hw / (tan * aspect), hh / tan) * 1.08 * (section !== null ? 1.25 : 1)
@@ -84,7 +193,7 @@ function Rig({ section, item, reducedMotion, onSelect, onSelectItem }: Props) {
       pos = new THREE.Vector3(dx, dy - d * 0.08, d)
     } else {
       let [p, l] = POSES[section]
-      const items = SECTIONS[section].items.length
+      const items = sections[section].items.length
       if (items) {
         // Frame the content frets, however many items there are.
         const xs = FRET_SLOTS.slice(0, items).map((f) => (fingerY(f) - CENTER) * SCALE)
@@ -117,8 +226,12 @@ function Rig({ section, item, reducedMotion, onSelect, onSelectItem }: Props) {
     <group ref={tilt}>
       <Float enabled={!reducedMotion} speed={1.2} rotationIntensity={0.08} floatIntensity={0.15} floatingRange={[-0.05, 0.05]}>
         <group rotation={[0, 0, portrait ? -Math.PI / 2 + 0.95 : -Math.PI / 2]}>
-          <group position={[0, -CENTER * SCALE, 0]} scale={SCALE}>
-            <Guitar section={section} item={item} reducedMotion={reducedMotion} onSelect={onSelect} onSelectItem={onSelectItem} />
+          <group ref={model} position={[0, -CENTER * SCALE, 0]} scale={SCALE}>
+            <Guitar
+              sections={sections} edition={edition} onEdition={onEdition}
+              showControls={view.kind === 'stop' && view.id === 'controls'}
+              section={section} item={item} reducedMotion={reducedMotion} onSelect={onSelect} onSelectItem={onSelectItem}
+            />
           </group>
         </group>
       </Float>

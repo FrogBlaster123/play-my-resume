@@ -5,6 +5,7 @@ location: Navi Mumbai, India
 email: kaustubh.kantekar@gmail.com
 linkedin: https://www.linkedin.com/in/KaustubhKantekar
 github: https://github.com/FrogBlaster123
+pdf: /resume.pdf
 education:
   school: NMIMS Institute, Navi Mumbai
   degree: MBA Tech (Computer Engineering + Management)

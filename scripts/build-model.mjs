@@ -124,8 +124,18 @@ for (const mat of doc.getRoot().listMaterials()) {
 }
 for (const prim of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives()))
   if (!prim.getAttribute('TEXCOORD_0')) throw new Error('mesh has no UVs; textures would not map')
+// Parts that move in the browser stay separate nodes; everything else is merged into one mesh.
+const MOVING = { 'Circle.079': 'knob1', 'Circle.108': 'knob2', 'Circle.109': 'knob3', 'Circle.116': 'knob4', 'Circle.094': 'switch' }
+const found = new Set()
+for (const node of doc.getRoot().listNodes()) {
+  const key = Object.keys(MOVING).find((k) => node.getName().startsWith(k + '_') || node.getName() === k)
+  node.setName(key ? MOVING[key] : '')
+  node.getMesh()?.setName(key ? MOVING[key] : '')
+  if (key) found.add(key)
+}
+if (found.size !== Object.keys(MOVING).length) throw new Error(`moving parts missing: ${Object.keys(MOVING).filter((k) => !found.has(k))}`)
 await doc.transform(
-  dedup(), flatten(), join(), weld(), prune(),
+  dedup(), flatten(), join({ keepNamed: true }), weld(), prune(),
   textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 82 }),
   meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
 )
