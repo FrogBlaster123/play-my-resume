@@ -1,0 +1,10 @@
+node_modules
+dist
+.tmp
+# raw 3D sources (large); run `npm run model` locally to regenerate public/models/sg.glb
+source/
+textures/
+*.zip
+# draft resumes (public/resume.pdf is the published copy)
+/Kaustubh*.pdf
+*.tsbuildinfo
