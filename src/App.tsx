@@ -38,8 +38,6 @@ function Stage() {
   const select = useCallback((s: number) => {
     setSection(s)
     setItem(null)
-    // Skills string: run up the frets so each skill category lights up.
-    if (s === 1) SECTIONS[1].items.forEach((_, i) => pluck(1, FRET_SLOTS[i], 0.15 * (i + 1), 0.7))
   }, [])
 
   const selectItem = useCallback((i: number) => setItem(i), [])
